@@ -3,8 +3,28 @@
 // Served at https://notes.priyanshsinghal.com
 
 import { themes as prismThemes } from "prism-react-renderer";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 
 const PORTFOLIO_URL = "https://priyanshsinghal.com";
+
+// The deploy host builds from a shallow clone, so Docusaurus's own git-history-based
+// sitemap lastmod would read the same one date for every page. `page-dates.json` is
+// generated locally (full clone) by lib/shared-infrastructure/job-30/page_dates.py and
+// committed here instead, then read back in below to set a real per-page lastmod.
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PAGE_DATES = JSON.parse(
+  readFileSync(join(__dirname, "scripts", "page-dates.json"), "utf8"),
+);
+
+function lastmodForSitemapItem(item, siteConfig) {
+  const routePath = item.url
+    .slice(siteConfig.url.length)
+    .replace(/^\/+/, "")
+    .replace(/\/+$/, "");
+  return PAGE_DATES[`${routePath}.md`] ?? item.lastmod ?? null;
+}
 
 // Transformers.js (used by the in-browser RAG bot) pulls in Node-only native
 // deps (sharp, onnxruntime-node) that webpack tries — and fails — to bundle.
@@ -156,6 +176,14 @@ const config = {
           changefreq: "weekly",
           priority: 0.5,
           ignorePatterns: ["/docs/tags/**"],
+          lastmod: "date",
+          createSitemapItems: async ({ defaultCreateSitemapItems, ...params }) => {
+            const items = await defaultCreateSitemapItems(params);
+            return items.map((item) => ({
+              ...item,
+              lastmod: lastmodForSitemapItem(item, params.siteConfig),
+            }));
+          },
         },
       }),
     ],
